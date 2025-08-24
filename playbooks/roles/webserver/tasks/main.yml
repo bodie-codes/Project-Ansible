@@ -1,0 +1,111 @@
+---
+# 1. Zajištění bezpečnosti a aktualizací
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+    update_cache: yes
+  
+- name: Enable unattended-upgrades
+  ansible.builtin.lineinfile:
+    path: /etc/apt/apt.conf.d/20auto-upgrades
+    regexp: '^APT::Periodic::Unattended-Upgrade "1";'
+    line: 'APT::Periodic::Unattended-Upgrade "1";'
+    state: present
+  
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+
+# 2. Nastavení uživatele a oprávnění
+- name: Create dedicated user 'wwwwebapp'
+  ansible.builtin.user:
+    name: wwwwebapp
+    comment: "Dedicated web application user"
+    shell: /sbin/nologin
+    state: present
+
+# 3. Instalace a konfigurace NGINX
+- name: Install NGINX
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Create NGINX site directory
+  ansible.builtin.file:
+    path: /opt/static-sites
+    state: directory
+    owner: wwwwebapp
+    group: wwwwebapp
+    mode: '0755'
+
+- name: Create NGINX index.html from template
+  ansible.builtin.template:
+    src: templates/index.html.j2
+    dest: /opt/static-sites/index.html
+    owner: wwwwebapp
+    group: wwwwebapp
+    mode: '0644'
+  notify: Restart NGINX
+
+- name: Deploy custom NGINX configuration
+  ansible.builtin.copy:
+    src: files/nginx.conf
+    dest: /etc/nginx/sites-available/default
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart NGINX
+  
+# 4. Konfigurace firewallu (UFW)
+- name: Install UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Allow SSH (port 22)
+  community.general.ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+  
+- name: Allow HTTP (port 80)
+  community.general.ufw:
+    rule: allow
+    port: '80'
+    proto: tcp
+  
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled
+
+# 5. Zabezpečení SSH
+- name: Disable root SSH login
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin no'
+    state: present
+  notify: Restart SSH
+
+- name: Allow SSH key authentication only
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: 'PasswordAuthentication no'
+    state: present
+  notify: Restart SSH
+
+# 6. Validace funkčnosti
+- name: Validate web server is reachable
+  ansible.builtin.uri:
+    url: http://localhost:80
+    status_code: 200
+    return_content: yes
+  register: http_response
+
+- name: Verify correct content in response
+  ansible.builtin.assert:
+    that:
+      - '"Hello from my Ansible web server!" in http_response.content'
