@@ -1,6 +1,7 @@
----
-- name: Configure and deploy web server
-  hosts: webservers
-  become: yes
+- hosts: all
+  become: true
+  vars_files:
+    - ../group_vars/all/vault.yml
+
   roles:
     - webserver
