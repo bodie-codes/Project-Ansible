@@ -38,10 +38,10 @@
     group: www-data
     mode: '0755'
 
-# Nahrazuje původní "Clone website from Git repository"
+# Zajištění správného nasazení souboru s použitím relativní cesty
 - name: Deploy web page from template
   ansible.builtin.template:
-    src: roles/webserver/templates/index.html.j2
+    src: index.html.j2
     dest: /opt/static-sites/index.html
     owner: www-data
     group: www-data
@@ -55,6 +55,7 @@
     recurse: yes
     state: directory
 
+# Nasazení konfigurace NGINX
 - name: Deploy custom NGINX configuration
   ansible.builtin.copy:
     src: files/nginx.conf
@@ -63,6 +64,12 @@
     group: root
     mode: '0644'
   notify: Restart NGINX
+  
+# Restart NGINX po nasazení konfigurace
+- name: Restart NGINX service
+  ansible.builtin.systemd:
+    name: nginx
+    state: restarted
 
 # 4. Konfigurace firewallu (UFW)
 - name: Install UFW
